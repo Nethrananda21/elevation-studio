@@ -2,7 +2,7 @@ const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 const labels = {
   rgb: 'Orthophoto', rank: 'Depth rank', base: 'Reconstruction', alternative: 'Alternative surface',
-  difference: 'Alternative − reconstruction', coarse: 'Coarse footprints', reference: 'Reference DSM',
+  difference: 'Alternative − reconstruction', coarse: 'Coarse footprints',
   'canopy-preview': 'Canopy-reduced preview', 'canopy-mask': 'Detected canopy',
   'above-ground': 'Above local ground',
 };
@@ -42,12 +42,12 @@ function changePage(page) {
   state.mesh?.visible(page === 'workspace' && state.mode === 'mesh');
 }
 
-function newScene(scene, example = '') {
+function newScene(scene) {
   state.scene = scene;
-  state.example = example;
-  $('#sample').value = example;
+  $('#import-panel').hidden = true;
+  $('#scene-results').hidden = false;
   state.pair = scene.audit?.pair || null;
-  state.mode = example && example !== 'study' ? 'mesh' : 'compare';
+  state.mode = 'compare';
   state.layers = scene.metric ? ['base','alternative'] : ['rgb','rank'];
   state.meshLayer = 'above-ground';
   state.coverJob = null;
@@ -56,16 +56,17 @@ function newScene(scene, example = '') {
   $('#control-results').replaceChildren();
   render();
   changePage('workspace');
+  $('#scene-title').focus();
 }
 
 function render() {
   const {scene} = state;
   if (!scene) return;
   const {audit, metric, geo} = scene;
-  text('#scene-title', scene.sample ? 'Elevation audit' : scene.name);
-  text('#scene-kind', scene.sample ? 'FLAIR-HUB · WORKED EXAMPLE' : state.example ? 'EXAMPLE SCENE · RELATIVE' : (metric ? 'CUSTOM SCENE · METRIC' : 'CUSTOM SCENE · RELATIVE'));
-  text('#scene-description', scene.sample ? 'One aerial image and 196 simulated footprint means. Inspect both solutions under the same observations.' :
-    metric ? 'The central observation window from your aerial image and coarse DSM.' : 'Relative relief from the frozen depth model.');
+  text('#scene-title', scene.name);
+  text('#scene-kind', metric ? 'CUSTOM SCENE · METRIC' : 'CUSTOM SCENE · RELATIVE');
+  text('#scene-description', metric ? 'The central observation window from your aerial image and coarse DSM.' :
+    'Relative relief from the frozen depth model.');
   text('#k0-label', metric ? 'Reconstructed contrast' : 'Mean depth rank');
   text('#k0', metric ? metres(audit.base.contrast) : '0.50');
   text('#k1', metric && audit.status === 'infeasible' ? 'Infeasible' : metres(audit?.alternative?.contrast));
@@ -339,21 +340,13 @@ async function inspectGround() {
 
 function setPending(pending) {
   state.pending = pending;
-  for (const selector of ['#sample', '#controls', '#audit-form button', '#pick', '#canopy', '#import-form button[type=submit]']) {
+  for (const selector of ['#controls', '#audit-form button', '#pick', '#canopy', '#import-button', '#import-form [name=image]', '#import-form [name=coarse]']) {
     $(selector).disabled = pending;
   }
 }
 
-function cancelExample() {
-  if (!state.exampleJob) return;
-  state.exampleJob.abort();
-  state.exampleJob = null;
-  $('#sample').value = state.example || '';
-}
-
 async function action(handler, waiting) {
   if (state.pending) return;
-  cancelExample();
   setPending(true);
   message($('#status'), waiting);
   try {
@@ -464,9 +457,7 @@ $('#controls').addEventListener('click', () => action(async () => {
   box.replaceChildren();
   const summary = document.createElement('p');
   summary.className = 'description';
-  if (state.scene.control_mae) summary.textContent = Object.entries(state.scene.control_mae)
-    .map(([key,value]) => `${labels[key] || key} ${formatted(value, 3)} m`).join(' · ');
-  else summary.textContent = 'Comparison layers are ready in the surface selectors.';
+  summary.textContent = 'Comparison layers are ready in the surface selectors.';
   box.append(summary);
 }, 'Computing the reconstruction controls and area-to-point kriging…'));
 
@@ -483,72 +474,62 @@ $('#canopy').addEventListener('click', () => {
   }, 'Identifying tree canopy and checking the surrounding ground…');
 });
 
-const dialog = $('#import-dialog');
+const imageInput = $('#import-form [name=image]');
+const dropZone = $('#image-drop');
 $('#open-import').addEventListener('click', () => {
-  if (!state.importing) message($('#import-status'));
-  dialog.showModal();
+  changePage('workspace');
+  $('#import-panel').hidden = false;
+  $('#import-panel').scrollIntoView({block:'nearest'});
+  imageInput.focus();
 });
-$('#close-import').addEventListener('click', () => dialog.close());
+
+function showSelectedImage() {
+  text('#selected-image', imageInput.files[0]?.name || '');
+  message($('#import-status'));
+}
+
+imageInput.addEventListener('change', showSelectedImage);
+dropZone.addEventListener('dragover', event => {
+  if (!event.dataTransfer.types.includes('Files')) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = state.pending ? 'none' : 'copy';
+  dropZone.classList.toggle('is-dragging', !state.pending);
+});
+dropZone.addEventListener('dragleave', event => {
+  if (!dropZone.contains(event.relatedTarget)) dropZone.classList.remove('is-dragging');
+});
+dropZone.addEventListener('drop', event => {
+  event.preventDefault();
+  dropZone.classList.remove('is-dragging');
+  if (state.pending) return;
+  const files = event.dataTransfer.files;
+  if (files.length !== 1) {
+    message($('#import-status'), 'Drop one aerial image at a time.', true);
+    return;
+  }
+  imageInput.files = files;
+  showSelectedImage();
+});
+
 $('#import-form').addEventListener('submit', async event => {
   event.preventDefault();
   if (state.pending) return;
   const form = event.currentTarget;
   const body = new FormData(form);
-  cancelExample();
   message($('#status'));
-  state.importing = true;
   setPending(true);
-  text('#import-button-label', 'Reconstructing…');
+  text('#import-button', 'Reconstructing…');
   message($('#import-status'), 'Processing your image. The first reconstruction can take longer while the depth model loads.');
   try {
     newScene(await api('/api/scene', {method:'POST', body, signal:AbortSignal.timeout(120000)}));
     form.reset();
-    dialog.close();
-    message($('#status'));
+    form.querySelector('details').open = false;
+    showSelectedImage();
   } catch (error) {
     const detail = error.name === 'TimeoutError' ? 'Reconstruction took more than two minutes. You can retry with the selected image.' : error.message;
     message($('#import-status'), detail, true);
-    if (!dialog.open) message($('#status'), detail, true);
   } finally {
-    state.importing = false;
-    text('#import-button-label', 'Reconstruct scene');
+    text('#import-button', 'Reconstruct scene');
     setPending(false);
   }
 });
-async function loadExample(key) {
-  const picker = $('#sample');
-  const option = Array.from(picker.options).find(item => item.value === key && key);
-  if (!option || state.pending) return;
-  cancelExample();
-  const job = new AbortController();
-  state.exampleJob = job;
-  picker.value = key;
-  const signal = AbortSignal.any([job.signal, AbortSignal.timeout(120000)]);
-  message($('#status'), key === 'study' ? 'Loading the published worked example…' : 'Estimating relative relief from the example image…');
-  try {
-    let scene;
-    if (key === 'study') {
-      scene = await api('/api/sample', {method:'POST', signal});
-    } else {
-      const response = await fetch(`/web/examples/${key}.png`, {signal});
-      if (!response.ok) throw new Error('The example image could not be opened.');
-      const form = new FormData();
-      form.append('image', await response.blob(), option.text + '.png');
-      scene = await api('/api/scene', {method:'POST', body:form, signal});
-    }
-    if (state.exampleJob !== job) return;
-    newScene(scene, key);
-    message($('#status'));
-  } catch (error) {
-    if (state.exampleJob === job) {
-      message($('#status'), error.name === 'TimeoutError' ? 'The example took too long to load. Choose it again or import your own image.' : error.message, true);
-    }
-  } finally {
-    if (state.exampleJob === job) {
-      state.exampleJob = null;
-      picker.value = state.example || '';
-    }
-  }
-}
-$('#sample').addEventListener('change', event => loadExample(event.target.value));
-loadExample('solar-roof');

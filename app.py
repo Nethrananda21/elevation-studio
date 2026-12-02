@@ -26,7 +26,6 @@ app = Flask(__name__, static_folder="web", static_url_path="/web")
 app.config["MAX_CONTENT_LENGTH"] = 140 * 1024**2
 sessions = OrderedDict()
 sessions_lock = Lock()
-SAMPLE = "D006-2020_NV-S1-11_8-10"
 PALETTE = np.array([[14, 29, 58], [28, 59, 95], [32, 103, 129], [49, 145, 150],
                     [128, 182, 156], [210, 214, 161], [250, 237, 187]], dtype=float)
 
@@ -38,8 +37,6 @@ class Scene:
     score: np.ndarray
     geo: dict
     coarse: np.ndarray | None = None
-    reference: np.ndarray | None = None
-    example: bool = False
     texture: np.ndarray | None = None
     lock: Lock = field(default_factory=Lock)
 
@@ -59,8 +56,6 @@ class Scene:
         self.images = {}
         self.revision = 0
         self.views = {"rank": self.rank}
-        if self.reference is not None:
-            self.views["reference"] = self.reference
         if self.fit:
             self.views["base"] = self.fit.base
             self.views["coarse"] = np.pad(
@@ -96,7 +91,7 @@ class Scene:
                 stats = query_stats(self.canopy, self.pair)
                 canopy["pair_fractions"] = [stats["high"], stats["low"]]
         return {"id": sid, "name": self.name, "metric": self.fit is not None, "geo": self.geo,
-                "sample": self.example, "audit": self.audit, "pairs": pairs,
+                "audit": self.audit, "pairs": pairs,
                 "scale": self.scale if self.fit else [0, 1], "views": list(self.views),
                 "revision": self.revision, "canopy": canopy, "ground": self.ground}
 
@@ -137,14 +132,6 @@ def index():
 @app.get("/api/health")
 def health():
     return jsonify(application="elevation-studio", paper_grid=SIZE)
-
-
-@app.post("/api/sample")
-def sample():
-    with np.load(STUDY / "results" / "example.npz") as data:
-        return register(Scene(SAMPLE, data["rgb"], data["relative_rank"],
-                              {"width": 102.4, "depth": 102.4, "metres": True, "crs": None},
-                              data["coarse_interior"], data["reference"], True))
 
 
 @app.post("/api/scene")
@@ -207,12 +194,6 @@ def controls(sid):
             scene.views.update(values)
         summary = scene.summary(sid)
         summary["control_parameters"] = scene.controls
-        if scene.reference is not None:
-            ref = scene.reference[32:-32, 32:-32]
-            summary["control_mae"] = {
-                key: float(np.nanmean(np.abs(scene.views[key][32:-32, 32:-32] - ref)))
-                for key in ("base", "Bilinear", "Terrain only", "One gain", "Four gains · nominal", "ATPRK")
-            }
         return jsonify(summary)
 
 

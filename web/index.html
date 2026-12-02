@@ -15,19 +15,30 @@
     <button id="open-import" class="button primary">＋ Import scene</button>
   </header>
   <main id="workspace">
-    <section class="heading">
-      <div><p class="section-tag" id="scene-kind">FLAIR-HUB · WORKED EXAMPLE</p><h1 id="scene-title">Elevation audit</h1><p id="scene-description">Inspect a reconstruction and an alternative that preserves the same coarse elevation observations.</p></div>
-      <label class="scene-picker">Example scene
-        <select id="sample" class="button secondary">
-          <option value="" hidden>Choose an example</option>
-          <option value="solar-roof">Solar-panel roof</option>
-          <option value="neighbouring-buildings">Neighbouring buildings</option>
-          <option value="three-roof-block">Three connected roofs</option>
-          <option value="study">Published metric example</option>
-        </select>
-      </label>
-    </section>
     <div id="status" role="status" aria-live="polite"></div>
+    <section class="upload-card card" id="import-panel" aria-labelledby="import-heading">
+      <h1 id="import-heading">Import aerial imagery</h1>
+      <form id="import-form">
+        <label class="drop-zone" id="image-drop">
+          <strong>Drop an aerial image here</strong>
+          <span class="button dark" aria-hidden="true">Select image</span>
+          <input name="image" type="file" accept=".png,.jpg,.jpeg,.webp,.tif,.tiff" required aria-label="Select aerial image" aria-describedby="image-formats">
+          <span id="image-formats">PNG, JPEG, WebP or TIFF</span>
+        </label>
+        <p id="selected-image" role="status"></p>
+        <details class="import-options">
+          <summary>Add a coarse DSM for metric elevation</summary>
+          <label class="file"><strong>Coarse DSM</strong><span>Single-band elevation GeoTIFF, in metres</span><input name="coarse" type="file" accept=".tif,.tiff"></label>
+          <p class="description">Use north-up GeoTIFFs with the same projected metre CRS and at least 16 × 16 overlapping coarse cells.</p>
+        </details>
+        <p id="import-status" role="status" aria-live="polite"></p>
+        <button class="button primary full" type="submit" id="import-button">Reconstruct scene</button>
+      </form>
+    </section>
+    <div id="scene-results" hidden>
+    <section class="heading">
+      <div><p class="section-tag" id="scene-kind"></p><h1 id="scene-title" tabindex="-1"></h1><p id="scene-description"></p></div>
+    </section>
     <section class="kpis" aria-label="Scene measurements">
       <div><span id="k0-label">Reconstructed contrast</span><strong id="k0">—</strong></div>
       <div><span>Alternative contrast</span><strong id="k1">—</strong></div>
@@ -99,6 +110,7 @@
         </section>
       </aside>
     </div>
+    </div>
   </main>
   <main id="research" hidden>
     <section class="heading"><div><p class="section-tag">EVALUATION</p><h1>Study results</h1><p>Published study metrics and reproducible artifacts for the frozen-model pipeline.</p></div><a class="button secondary" href="/api/paper" target="_blank" rel="noopener">Read the paper ↗</a></section>
@@ -120,15 +132,5 @@
       <section class="card data"><h2>Reproduce the study</h2><p class="description">The archive contains the reference implementation, observed and alternative surfaces for the worked example, and saved experiment tables.</p><a class="button dark" href="/api/study-files">Download source and results ↓</a></section>
     </div>
   </main>
-  <dialog id="import-dialog">
-    <div class="dialog-heading"><div><p class="section-tag">NEW SCENE</p><h2>Import aerial imagery</h2></div><button class="icon-button" id="close-import" aria-label="Close import">×</button></div>
-    <form id="import-form">
-      <label class="file"><strong>Aerial RGB image</strong><span>PNG, JPEG, WebP or TIFF</span><input name="image" type="file" accept=".png,.jpg,.jpeg,.webp,.tif,.tiff" required></label>
-      <label class="file"><strong>Coarse DSM <span class="optional">Optional</span></strong><span>Single-band elevation GeoTIFF, in metres</span><input name="coarse" type="file" accept=".tif,.tiff"></label>
-      <p class="description">For a metric audit, use north-up GeoTIFFs with the same projected metre CRS and at least 16 × 16 overlapping coarse cells. The central window is processed at 512 × 512 pixels. An RGB image alone produces relative relief.</p>
-      <p id="import-status" role="status" aria-live="polite"></p>
-      <button class="button dark full" type="submit"><span id="import-button-label">Reconstruct scene</span> <span aria-hidden="true">→</span></button>
-    </form>
-  </dialog>
 </body>
 </html>
