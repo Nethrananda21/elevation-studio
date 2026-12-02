@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Elevation Studio</title>
+  <link rel="stylesheet" href="/web/style.css">
+  <script type="importmap">{"imports":{"three":"/web/vendor/three.module.min.js"}}</script>
+  <script type="module" src="/web/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 24 13 7l5 9 3-5 8 13M8 24l5-8 5 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Elevation Studio</div>
+    <nav aria-label="Workspace"><button class="nav-selected" data-page="workspace">Workspace</button><button data-page="research">Study results</button></nav>
+    <button id="open-import" class="button primary">＋ Import scene</button>
+  </header>
+  <main id="workspace">
+    <section class="heading">
+      <div><p class="section-tag" id="scene-kind">FLAIR-HUB · WORKED EXAMPLE</p><h1 id="scene-title">Elevation audit</h1><p id="scene-description">Inspect a reconstruction and an alternative that preserves the same coarse elevation observations.</p></div>
+      <label class="scene-picker">Example scene
+        <select id="sample" class="button secondary">
+          <option value="" hidden>Choose an example</option>
+          <option value="solar-roof">Solar-panel roof</option>
+          <option value="neighbouring-buildings">Neighbouring buildings</option>
+          <option value="three-roof-block">Three connected roofs</option>
+          <option value="study">Published metric example</option>
+        </select>
+      </label>
+    </section>
+    <div id="status" role="status" aria-live="polite"></div>
+    <section class="kpis" aria-label="Scene measurements">
+      <div><span id="k0-label">Reconstructed contrast</span><strong id="k0">—</strong></div>
+      <div><span>Alternative contrast</span><strong id="k1">—</strong></div>
+      <div><span>Added terrain roughness</span><strong id="k2">—</strong></div>
+      <div><span>Coarse observations</span><strong id="k3">—</strong></div>
+    </section>
+    <div class="layout">
+      <section class="analysis card" aria-label="Surface viewer">
+        <div class="panel-title">
+          <h2>Surface viewer</h2>
+          <div class="segmented" aria-label="Viewer mode"><button data-mode="compare" class="chosen">Compare</button><button data-mode="rgb">Orthophoto</button><button data-mode="depth">Depth rank</button><button data-mode="mesh">3D</button></div>
+        </div>
+        <div class="maps" id="maps">
+          <figure class="pane">
+            <figcaption><span class="pane-icon" id="left-dot"></span><select id="left-layer" aria-label="Left surface"></select></figcaption>
+            <div class="map" id="left-map" tabindex="0" aria-label="Left surface map"><img alt="" draggable="false"><div class="overlay"></div><div class="empty-map" hidden></div></div>
+          </figure>
+          <figure class="pane">
+            <figcaption><span class="pane-icon alternate" id="right-dot"></span><select id="right-layer" aria-label="Right surface"></select></figcaption>
+            <div class="map" id="right-map" tabindex="0" aria-label="Right surface map"><img alt="" draggable="false"><div class="overlay"></div><div class="empty-map" hidden></div></div>
+          </figure>
+        </div>
+        <section id="mesh-panel" hidden>
+          <div class="mesh-toolbar">
+            <select id="mesh-layer" aria-label="3D surface"></select>
+            <select id="mesh-texture" aria-label="Surface appearance" title="Slope-aware texture shades steep faces that are poorly visible from above.">
+              <option value="slope-aware">Slope-aware texture</option>
+              <option value="aerial">Original aerial drape</option>
+            </select>
+            <select id="foliage" aria-label="Geometry style"><option value="objects">Modeled trees &amp; buildings</option><option value="points">Canopy points</option><option value="surface">Continuous relief</option></select>
+            <button id="camera-mode" class="button secondary">Fly navigation</button><button id="reset-camera" class="button secondary">Reset view</button><label>Height scale <input id="exaggeration" type="range" min=".5" max="3" step=".1" value="1"></label>
+          </div>
+          <p id="mesh-datum" class="mesh-help" role="status" aria-live="polite"></p>
+          <div id="mesh-view"></div>
+          <p class="mesh-help" id="mesh-help">Drag to orbit, right-drag to pan, and scroll to zoom.</p>
+        </section>
+        <div class="legend" id="map-legend">
+          <div><span class="spectrum"></span><small id="minimum">—</small><small id="maximum">—</small></div>
+          <small id="scale-note">Shared elevation scale</small>
+          <div class="map-key"><span class="swatch first"></span> A <span class="swatch second"></span> B</div>
+        </div>
+        <div class="canopy-bar">
+          <button class="button secondary" id="canopy">Inspect tree canopy</button>
+          <p id="canopy-note">Compare the surface with a canopy-reduced preview.</p>
+        </div>
+      </section>
+      <aside class="sidebar" aria-label="Audit and export">
+        <section class="card inspect" id="inspect">
+          <div class="panel-title"><h2>Contrast audit</h2><span id="audit-badge" class="badge">Ready</span></div>
+          <p class="description">Test a lower height difference between two regions while preserving the footprint means.</p>
+          <div id="metric-tools">
+            <label for="pair">Region pair</label>
+            <select id="pair"></select>
+            <button class="button secondary full" id="pick">Pick regions on map</button>
+            <p class="hint" id="pick-hint" hidden>Select region A, then region B, inside the dashed boundary.</p>
+            <form id="audit-form"><label for="cap">Maximum contrast <span>m</span></label><input type="number" id="cap" min="0" max="10000" step="any" value="2" required>
+            <button type="submit" class="button dark full">Run contrast audit <span>→</span></button></form>
+            <dl id="audit-details"></dl>
+            <p id="canopy-warning" class="hint" hidden></p>
+            <button class="button secondary full" id="controls">Compute comparison methods</button>
+            <div id="control-results"></div>
+          </div>
+          <p class="hint" id="relative-hint" hidden>Upload a matching coarse DSM with your RGB GeoTIFF to run a metric contrast audit.</p>
+        </section>
+        <section class="card data">
+          <h2>Scene & exports</h2>
+          <p id="scene-meta" class="description"></p>
+          <div id="exports"></div>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <main id="research" hidden>
+    <section class="heading"><div><p class="section-tag">EVALUATION</p><h1>Study results</h1><p>Published study metrics and reproducible artifacts for the frozen-model pipeline.</p></div><a class="button secondary" href="/api/paper" target="_blank" rel="noopener">Read the paper ↗</a></section>
+    <div class="research-grid">
+      <section class="card data"><h2>Dense elevation accuracy</h2><p class="description">Mean absolute error in metres. Each tile or window contributes equally.</p>
+        <table><thead><tr><th>Method</th><th>France · 18</th><th>France · 32</th><th>Netherlands · 32</th></tr></thead><tbody>
+          <tr><th>Bilinear</th><td>0.891</td><td>0.924</td><td>2.634</td></tr>
+          <tr><th>ATPRK</th><td>0.663</td><td>0.692</td><td>2.469</td></tr>
+          <tr><th>Four gains · five shifts</th><td>0.685</td><td>0.710</td><td>2.425</td></tr>
+        </tbody></table>
+        <p class="description">French inputs were simulated from their reference. The Dutch inputs and reference came from separate AHN survey campaigns on different dates.</p>
+      </section>
+      <section class="card data"><h2>Local contrast evaluation</h2><p class="description">Pooled AUC for ranking reference contrasts greater than 2 m.</p>
+        <table><thead><tr><th>Score</th><th>France · additional</th><th>Netherlands</th></tr></thead><tbody>
+          <tr><th>Roughness margin</th><td>0.869</td><td>0.932</td></tr><tr><th>Reconstructed contrast</th><td>0.882</td><td>0.972</td></tr>
+        </tbody></table>
+        <p class="description">The audit gives an inspectable alternative and its roughness cost, even when the reconstructed contrast ranks observed steps better.</p>
+      </section>
+      <section class="card data"><h2>Reproduce the study</h2><p class="description">The archive contains the reference implementation, observed and alternative surfaces for the worked example, and saved experiment tables.</p><a class="button dark" href="/api/study-files">Download source and results ↓</a></section>
+    </div>
+  </main>
+  <dialog id="import-dialog">
+    <div class="dialog-heading"><div><p class="section-tag">NEW SCENE</p><h2>Import aerial imagery</h2></div><button class="icon-button" id="close-import" aria-label="Close import">×</button></div>
+    <form id="import-form">
+      <label class="file"><strong>Aerial RGB image</strong><span>PNG, JPEG, WebP or TIFF</span><input name="image" type="file" accept=".png,.jpg,.jpeg,.webp,.tif,.tiff" required></label>
+      <label class="file"><strong>Coarse DSM <span class="optional">Optional</span></strong><span>Single-band elevation GeoTIFF, in metres</span><input name="coarse" type="file" accept=".tif,.tiff"></label>
+      <p class="description">For a metric audit, use north-up GeoTIFFs with the same projected metre CRS and at least 16 × 16 overlapping coarse cells. The central window is processed at 512 × 512 pixels. An RGB image alone produces relative relief.</p>
+      <p id="import-status" role="status" aria-live="polite"></p>
+      <button class="button dark full" type="submit"><span id="import-button-label">Reconstruct scene</span> <span aria-hidden="true">→</span></button>
+    </form>
+  </dialog>
+</body>
+</html>
